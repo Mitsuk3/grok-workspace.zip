@@ -1,0 +1,60 @@
+name: Build Fluent 11 Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "source/payload/**"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile Android debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Restore Android project source
+        run: |
+          cat source/payload/part-*.b64 | tr -d '\n' | base64 --decode > /tmp/android-launcher-source.zip
+          echo "e6d9428184471f65179058c729d10b086a00afdc7d3c894071e73237e7798582  /tmp/android-launcher-source.zip" | sha256sum --check
+          unzip -q /tmp/android-launcher-source.zip -d .
+
+      - name: Compile debug APK
+        run: gradle -p android-launcher --no-daemon clean :app:assembleDebug
+
+      - name: Verify APK output
+        run: test -s android-launcher/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fluent11-Android-APK
+          path: android-launcher/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
